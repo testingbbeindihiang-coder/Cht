@@ -48,17 +48,23 @@ const params = new URLSearchParams(location.search);
 const codes = (params.get('r')||'').split('.').map(c=>c.replace(/[^a-z0-9]/gi,'')).filter(Boolean);
 const base = location.origin + location.pathname;
 
+// ====== NAMA (ubah di sini) ======
+const KEY = 'sky';
+const NAMES = ['moon','Rain','Dusk'];
+const label = i => NAMES[i] || String.fromCharCode(65+i);
+// =================================
+
 if(!codes.length){
   $('gen').style.display='flex';
   $('mk').onclick = () => {
     const n = Math.min(26, Math.max(1, parseInt($('n').value)||1));
     const cs = Array.from({length:n}, () => rnd(20));
-    const items = [['Link KAMU (Kunci), bookmark ini', base+'?r='+cs.join('.')+(n===1?'&k=1':'')]];
-    cs.forEach((c,i) => items.push(['Link untuk '+String.fromCharCode(65+i), base+'?r='+c]));
+    const items = [['Link KAMU ('+KEY+'), bookmark ini', base+'?r='+cs.join('.')+(n===1?'&k=1':'')]];
+    cs.forEach((c,i) => items.push(['Link untuk '+label(i), base+'?r='+c+'&n='+i]));
     $('out').innerHTML = '';
-    items.forEach(([label,url]) => {
+    items.forEach(([lb,url]) => {
       const d = document.createElement('div'); d.className='lk';
-      const l = document.createElement('div'); l.textContent = label+':';
+      const l = document.createElement('div'); l.textContent = lb+':';
       const u = document.createElement('div'); u.textContent = url;
       const b = document.createElement('button'); b.textContent='Salin';
       b.onclick = () => { navigator.clipboard.writeText(url); b.textContent='Tersalin!'; };
@@ -72,7 +78,8 @@ if(!codes.length){
   $('chat').style.display='flex';
   const isKey = codes.length>1 || params.get('k')==='1';
   const myRole = isKey ? 'k' : 'o';
-  const label = i => String.fromCharCode(65+i);
+  const myIdx = parseInt(params.get('n'));
+  const myName = isNaN(myIdx) ? 'Kamu' : label(myIdx);
   let active = 0;
   const lists = [], tabs = [], badge = [], ready = [], count = [];
 
@@ -86,7 +93,7 @@ if(!codes.length){
       const d = s.val(), el = document.createElement('div');
       el.className = 'm' + (d.r===myRole ? ' me' : '');
       el.innerHTML = '<b></b><span></span>';
-      el.firstChild.textContent = d.r==='k' ? 'Kunci' : (isKey ? label(i) : 'Lawan bicara');
+      el.firstChild.textContent = d.r==='k' ? KEY : (isKey ? label(i) : myName);
       el.lastChild.textContent = d.t;
       l.appendChild(el); l.scrollTop = 1e9;
       if(ready[i] && i!==active && d.r!==myRole){ count[i]++; showBadge(i); }
