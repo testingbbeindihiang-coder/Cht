@@ -38,7 +38,7 @@ header{padding:10px 12px;background:#1b1b1b;display:flex;gap:8px;align-items:cen
 </div>
 
 <div id="chat" style="display:none">
-<header><div id="tabs"></div><button class="ic" id="bgb">🎨</button></header>
+<header><div id="tabs"></div><button class="ic" id="del" style="display:none">🗑</button><button class="ic" id="bgb">🎨</button></header>
 <div id="pn"></div>
 <div id="lists" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
 <div class="bar">
@@ -140,6 +140,7 @@ if(!codes.length){
     const l = document.createElement('div'); l.className='list'+(i===0?' on':'');
     $('lists').appendChild(l); lists.push(l);
     count[i]=0; ready[i]=false;
+    const els = {};
     const q = db.ref('rooms/'+code).limitToLast(50);
     q.on('child_added', s => {
       const d = s.val(), el = document.createElement('div');
@@ -154,8 +155,12 @@ if(!codes.length){
         im.onclick = () => { $('ovi').src = d.i; $('ov').style.display='flex'; };
         el.appendChild(im);
       }
+      els[s.key] = el;
       l.appendChild(el); l.scrollTop = 1e9;
       if(ready[i] && i!==active && d.r!==myRole){ count[i]++; showBadge(i); }
+    });
+    q.on('child_removed', s => {
+      if(els[s.key]){ els[s.key].remove(); delete els[s.key]; }
     });
     q.once('value').then(() => { ready[i]=true; });
 
@@ -169,6 +174,15 @@ if(!codes.length){
   });
   if(!isKey){ const h=document.createElement('span'); h.textContent='Chat'; $('tabs').appendChild(h); }
   $('ov').onclick = () => { $('ov').style.display='none'; };
+
+  // ---- Hapus chat (hanya Kunci) ----
+  if(isKey){
+    $('del').style.display = '';
+    $('del').onclick = () => {
+      if(!confirm('Hapus SEMUA chat dengan '+label(active)+'?\nTidak bisa dikembalikan, dan hilang juga di HP '+label(active)+'.')) return;
+      db.ref('rooms/'+codes[active]).remove().catch(() => alert('Gagal menghapus chat'));
+    };
+  }
 
   function showBadge(i){ badge[i].textContent = count[i]; badge[i].style.display='inline'; }
   function select(i){
