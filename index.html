@@ -1,66 +1,122 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chat Anonim</title>
+<title>Chat</title>
 <style>
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;font-family:system-ui,sans-serif;background:#111;color:#eee}
-#home,#chat{height:100%;display:flex;flex-direction:column}
-#home{align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+#gen,#chat{height:100%;display:flex;flex-direction:column}
+#gen{padding:20px;overflow-y:auto;gap:12px}
 button{background:#0095DA;color:#fff;border:0;border-radius:12px;padding:12px 18px;font-size:16px}
-header{padding:12px 16px;background:#1b1b1b;display:flex;justify-content:space-between;align-items:center}
-#msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+input{flex:1;padding:12px;border-radius:12px;border:0;font-size:16px;min-width:0}
+header{padding:10px 12px;background:#1b1b1b;display:flex;gap:8px;align-items:center}
+#tabs{display:flex;gap:8px;flex:1;overflow-x:auto}
+.tab{background:#2a2a2a;position:relative;padding:10px 20px}
+.tab.on{background:#0095DA}
+.tab i{position:absolute;top:-4px;right:-4px;background:#e53935;color:#fff;border-radius:10px;font-size:12px;font-style:normal;padding:1px 6px}
+.list{flex:1;overflow-y:auto;padding:12px;flex-direction:column;gap:8px;display:none}
+.list.on{display:flex}
 .m{max-width:80%;padding:8px 12px;border-radius:14px;background:#2a2a2a;word-wrap:break-word}
 .m b{display:block;font-size:12px;opacity:.7}
 .me{align-self:flex-end;background:#0066B3}
 .bar{display:flex;gap:8px;padding:10px;background:#1b1b1b}
-input{flex:1;padding:12px;border-radius:12px;border:0;font-size:16px}
+.lk{background:#1b1b1b;padding:10px;border-radius:12px;word-break:break-all;font-size:13px;margin-bottom:8px}
+.lk button{margin-top:6px;padding:8px 14px;font-size:14px}
 </style></head><body>
-<div id="home"><h2>Chat Anonim</h2>
-<p>Buat ruangan privat, lalu kirim link-nya ke satu teman saja.</p>
-<button id="new">Buat ruangan baru</button></div>
+
+<div id="gen" style="display:none">
+<h2>Buat link</h2>
+<p>Berapa orang yang akan chat denganmu?</p>
+<div style="display:flex;gap:8px"><input id="n" type="number" value="3" min="1" max="26"><button id="mk">Buat</button></div>
+<div id="out"></div>
+</div>
+
 <div id="chat" style="display:none">
-<header><span id="who"></span><button id="cp">Salin link</button></header>
-<div id="msgs"></div>
+<header><div id="tabs"></div></header>
+<div id="lists" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
 <div class="bar"><input id="t" placeholder="Tulis pesan..." autocomplete="off"><button id="s">Kirim</button></div>
 </div>
+
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
 firebase.initializeApp({databaseURL:"https://elsewhere-ca935-default-rtdb.asia-southeast1.firebasedatabase.app"});
 const db = firebase.database();
 const $ = id => document.getElementById(id);
-const room = location.hash.slice(1).replace(/[^a-z0-9]/gi,'');
 const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => (x%36).toString(36)).join('');
-if(!room){
-  $('new').onclick = () => { location.hash = rnd(16); location.reload(); };
+const params = new URLSearchParams(location.search);
+const codes = (params.get('r')||'').split('.').map(c=>c.replace(/[^a-z0-9]/gi,'')).filter(Boolean);
+const base = location.origin + location.pathname;
+
+if(!codes.length){
+  $('gen').style.display='flex';
+  $('mk').onclick = () => {
+    const n = Math.min(26, Math.max(1, parseInt($('n').value)||1));
+    const cs = Array.from({length:n}, () => rnd(20));
+    const items = [['Link KAMU (Kunci), bookmark ini', base+'?r='+cs.join('.')+(n===1?'&k=1':'')]];
+    cs.forEach((c,i) => items.push(['Link untuk '+String.fromCharCode(65+i), base+'?r='+c]));
+    $('out').innerHTML = '';
+    items.forEach(([label,url]) => {
+      const d = document.createElement('div'); d.className='lk';
+      const l = document.createElement('div'); l.textContent = label+':';
+      const u = document.createElement('div'); u.textContent = url;
+      const b = document.createElement('button'); b.textContent='Salin';
+      b.onclick = () => { navigator.clipboard.writeText(url); b.textContent='Tersalin!'; };
+      d.append(l,u,b); $('out').appendChild(d);
+    });
+    const w = document.createElement('p');
+    w.textContent = 'Simpan semua link sekarang. Link tidak disimpan di mana pun dan tidak bisa dibuat ulang.';
+    $('out').appendChild(w);
+  };
 }else{
-  $('home').style.display='none'; $('chat').style.display='flex';
-  const adj=['Biru','Merah','Hijau','Ungu','Kuning','Oranye'];
-  const an=['Kucing','Harimau','Panda','Kelinci','Burung','Rusa'];
-  const pick = a => a[Math.floor(Math.random()*a.length)];
-  let name, uid;
-  try{
-    name = localStorage.getItem('n'+room); uid = localStorage.getItem('u'+room);
-    if(!name){ name = pick(an)+' '+pick(adj); uid = rnd(8);
-      localStorage.setItem('n'+room,name); localStorage.setItem('u'+room,uid); }
-  }catch(e){ name = pick(an)+' '+pick(adj); uid = rnd(8); }
-  $('who').textContent = 'Kamu: ' + name;
-  const ref = db.ref('rooms/'+room);
-  ref.limitToLast(200).on('child_added', s => {
-    const d = s.val(), el = document.createElement('div');
-    el.className = 'm' + (d.u===uid ? ' me' : '');
-    el.innerHTML = '<b></b><span></span>';
-    el.firstChild.textContent = d.n; el.lastChild.textContent = d.t;
-    $('msgs').appendChild(el); $('msgs').scrollTop = 1e9;
+  $('chat').style.display='flex';
+  const isKey = codes.length>1 || params.get('k')==='1';
+  const myRole = isKey ? 'k' : 'o';
+  const label = i => String.fromCharCode(65+i);
+  let active = 0;
+  const lists = [], tabs = [], badge = [], ready = [], count = [];
+
+  codes.forEach((code,i) => {
+    const l = document.createElement('div'); l.className='list'+(i===0?' on':'');
+    $('lists').appendChild(l); lists.push(l);
+    count[i]=0; ready[i]=false;
+    const ref = db.ref('rooms/'+code);
+    const q = ref.limitToLast(200);
+    q.on('child_added', s => {
+      const d = s.val(), el = document.createElement('div');
+      el.className = 'm' + (d.r===myRole ? ' me' : '');
+      el.innerHTML = '<b></b><span></span>';
+      el.firstChild.textContent = d.r==='k' ? 'Kunci' : (isKey ? label(i) : 'Lawan bicara');
+      el.lastChild.textContent = d.t;
+      l.appendChild(el); l.scrollTop = 1e9;
+      if(ready[i] && i!==active && d.r!==myRole){ count[i]++; showBadge(i); }
+    });
+    q.once('value').then(() => { ready[i]=true; });
+
+    if(isKey){
+      const b = document.createElement('button');
+      b.className = 'tab'+(i===0?' on':''); b.textContent = label(i);
+      const bd = document.createElement('i'); bd.style.display='none'; b.appendChild(bd);
+      b.onclick = () => select(i);
+      $('tabs').appendChild(b); tabs.push(b); badge.push(bd);
+    }
   });
+  if(!isKey){ const h=document.createElement('span'); h.textContent='Chat'; $('tabs').appendChild(h); }
+
+  function showBadge(i){ badge[i].textContent = count[i]; badge[i].style.display='inline'; }
+  function select(i){
+    active = i; count[i]=0; badge[i].style.display='none';
+    lists.forEach((l,j) => l.classList.toggle('on', j===i));
+    tabs.forEach((b,j) => b.classList.toggle('on', j===i));
+    lists[i].scrollTop = 1e9;
+  }
+
   const send = () => {
     const t = $('t').value.trim(); if(!t) return;
-    ref.push({n:name, u:uid, t:t, ts:firebase.database.ServerValue.TIMESTAMP});
+    db.ref('rooms/'+codes[active]).push({r:myRole, t:t, ts:firebase.database.ServerValue.TIMESTAMP});
     $('t').value = '';
   };
   $('s').onclick = send;
   $('t').onkeydown = e => { if(e.key==='Enter') send(); };
-  $('cp').onclick = () => { navigator.clipboard.writeText(location.href); $('cp').textContent='Tersalin!'; };
 }
 </script></body></html>
