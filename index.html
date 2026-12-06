@@ -21,6 +21,8 @@ header{padding:10px 12px;background:#1b1b1b;display:flex;gap:8px;align-items:cen
 .m b{display:block;font-size:12px;opacity:.7}
 .m img{display:block;max-width:100%;border-radius:10px;margin-top:4px}
 .me{align-self:flex-end;background:#0066B3}
+.st{display:block;font-size:11px;opacity:.7;text-align:right;margin-top:2px}
+.st.rd{color:#7fd6ff;opacity:1}
 .bar{display:flex;gap:8px;padding:10px;background:#1b1b1b}
 .sw{width:36px;height:36px;border-radius:50%;border:2px solid #666;padding:0}
 #pn{display:none;padding:10px 12px;background:#1b1b1b;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid #333}
@@ -107,7 +109,25 @@ if(!codes.length){
   const myIdx = parseInt(params.get('n'));
   const myName = isNaN(myIdx) ? 'Kamu' : label(myIdx);
   let active = 0;
-  const lists = [], tabs = [], badge = [], ready = [], count = [];
+  const lists = [], tabs = [], badge = [], ready = [], count = [], store = [];
+
+  // ---- Tanda dibaca ----
+  function markRead(i){
+    if(document.visibilityState!=='visible' || i!==active) return;
+    const s = store[i];
+    Object.keys(s).forEach(k => {
+      if(s[k].d.r!==myRole && !s[k].d.rd){
+        s[k].d.rd = true;
+        db.ref('rooms/'+codes[i]+'/'+k+'/rd').set(true).catch(() => { s[k].d.rd = false; });
+      }
+    });
+  }
+  const setSt = (st,rd) => {
+    st.textContent = rd ? '✓✓ Dibaca' : '✓ Terkirim';
+    st.className = 'st'+(rd ? ' rd' : '');
+  };
+  document.addEventListener('visibilitychange', () => markRead(active));
+  window.addEventListener('focus', () => markRead(active));
 
   // ---- Latar (disimpan di HP masing-masing) ----
   const applyBg = () => {
@@ -139,8 +159,7 @@ if(!codes.length){
   codes.forEach((code,i) => {
     const l = document.createElement('div'); l.className='list'+(i===0?' on':'');
     $('lists').appendChild(l); lists.push(l);
-    count[i]=0; ready[i]=false;
-    const els = {};
+    count[i]=0; ready[i]=false; store[i]={};
     const q = db.ref('rooms/'+code).limitToLast(50);
     q.on('child_added', s => {
       const d = s.val(), el = document.createElement('div');
@@ -155,12 +174,23 @@ if(!codes.length){
         im.onclick = () => { $('ovi').src = d.i; $('ov').style.display='flex'; };
         el.appendChild(im);
       }
-      els[s.key] = el;
+      let st = null;
+      if(d.r===myRole){
+        st = document.createElement('span'); setSt(st,!!d.rd); el.appendChild(st);
+      }
+      store[i][s.key] = {d:d, el:el, st:st};
       l.appendChild(el); l.scrollTop = 1e9;
       if(ready[i] && i!==active && d.r!==myRole){ count[i]++; showBadge(i); }
+      markRead(i);
+    });
+    q.on('child_changed', s => {
+      const m = store[i][s.key]; if(!m) return;
+      const d = s.val(); m.d.rd = !!d.rd;
+      if(m.st) setSt(m.st,!!d.rd);
     });
     q.on('child_removed', s => {
-      if(els[s.key]){ els[s.key].remove(); delete els[s.key]; }
+      const m = store[i][s.key];
+      if(m){ m.el.remove(); delete store[i][s.key]; }
     });
     q.once('value').then(() => { ready[i]=true; });
 
@@ -190,6 +220,7 @@ if(!codes.length){
     lists.forEach((l,j) => l.classList.toggle('on', j===i));
     tabs.forEach((b,j) => b.classList.toggle('on', j===i));
     lists[i].scrollTop = 1e9;
+    markRead(i);
   }
 
   const push = o => db.ref('rooms/'+codes[active]).push(
