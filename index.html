@@ -22,7 +22,7 @@ header{padding:10px 12px;background:#1b1b1b;display:flex;gap:8px;align-items:cen
 .m img{display:block;max-width:100%;border-radius:10px;margin-top:4px}
 .me{align-self:flex-end;background:#0066B3}
 .st{display:block;font-size:11px;opacity:.7;text-align:right;margin-top:2px}
-.st.rd{color:#7fd6ff;opacity:1}
+.st .rd{color:#7fd6ff}
 .bar{display:flex;gap:8px;padding:10px;background:#1b1b1b}
 .sw{width:36px;height:36px;border-radius:50%;border:2px solid #666;padding:0}
 #pn{display:none;padding:10px 12px;background:#1b1b1b;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid #333}
@@ -123,9 +123,12 @@ if(!codes.length){
     });
   }
   const setSt = (st,rd) => {
-    st.textContent = rd ? '✓✓ Dibaca' : '✓ Terkirim';
-    st.className = 'st'+(rd ? ' rd' : '');
+    st.textContent = ' ' + (rd ? '✓✓' : '✓');
+    st.className = rd ? 'rd' : '';
   };
+  const fmtT = ts => new Date(ts||Date.now())
+    .toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',hour12:false})
+    .replace('.',':');
   document.addEventListener('visibilitychange', () => markRead(active));
   window.addEventListener('focus', () => markRead(active));
 
@@ -174,10 +177,14 @@ if(!codes.length){
         im.onclick = () => { $('ovi').src = d.i; $('ov').style.display='flex'; };
         el.appendChild(im);
       }
+      const ft = document.createElement('span'); ft.className = 'st';
+      ft.appendChild(document.createTextNode(fmtT(d.ts)));
       let st = null;
       if(d.r===myRole){
-        st = document.createElement('span'); setSt(st,!!d.rd); el.appendChild(st);
+        st = document.createElement('span'); setSt(st,!!d.rd);
+        ft.appendChild(st);
       }
+      el.appendChild(ft);
       store[i][s.key] = {d:d, el:el, st:st};
       l.appendChild(el); l.scrollTop = 1e9;
       if(ready[i] && i!==active && d.r!==myRole){ count[i]++; showBadge(i); }
