@@ -24,6 +24,7 @@ header{padding:10px 12px;background:#1b1b1b;display:flex;gap:8px;align-items:cen
 .st{display:block;font-size:11px;opacity:.7;text-align:right;margin-top:2px}
 .st .rd{color:#7fd6ff}
 .bar{display:flex;gap:8px;padding:10px;background:#1b1b1b}
+#ty{display:none;padding:2px 14px 6px;font-size:13px;opacity:.7;background:#1b1b1b}
 .sw{width:36px;height:36px;border-radius:50%;border:2px solid #666;padding:0}
 #pn{display:none;padding:10px 12px;background:#1b1b1b;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid #333}
 #ov{display:none;position:fixed;inset:0;background:#000e;align-items:center;justify-content:center;z-index:9}
@@ -43,6 +44,7 @@ header{padding:10px 12px;background:#1b1b1b;display:flex;gap:8px;align-items:cen
 <header><div id="tabs"></div><button class="ic" id="del" style="display:none">🗑</button><button class="ic" id="bgb">🎨</button></header>
 <div id="pn"></div>
 <div id="lists" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
+<div id="ty"></div>
 <div class="bar">
 <button class="ic" id="pb">📷</button>
 <input type="text" id="t" placeholder="Tulis pesan..." autocomplete="off">
@@ -110,6 +112,33 @@ if(!codes.length){
   const myName = isNaN(myIdx) ? 'Kamu' : label(myIdx);
   let active = 0;
   const lists = [], tabs = [], badge = [], ready = [], count = [], store = [];
+
+  // ---- Indikator mengetik ----
+  const theirTyping = [];
+  let typing = false, typRef = null, typTimer;
+  const theirRole = myRole==='k' ? 'o' : 'k';
+
+  function updateTy(){
+    const on = !!theirTyping[active];
+    $('ty').textContent = on
+      ? (isKey ? label(active)+' sedang mengetik...' : 'Sedang mengetik...') : '';
+    $('ty').style.display = on ? 'block' : 'none';
+  }
+  function stopTyping(){
+    clearTimeout(typTimer);
+    if(typing){ typing = false; typRef.remove(); }
+  }
+  $('t').addEventListener('input', () => {
+    if(!$('t').value){ stopTyping(); return; }
+    if(!typing){
+      typing = true;
+      typRef = db.ref('typing/'+codes[active]+'/'+myRole);
+      typRef.set(true);
+      typRef.onDisconnect().remove();
+    }
+    clearTimeout(typTimer);
+    typTimer = setTimeout(stopTyping, 2000);
+  });
 
   // ---- Tanda dibaca ----
   function markRead(i){
@@ -201,6 +230,12 @@ if(!codes.length){
     });
     q.once('value').then(() => { ready[i]=true; });
 
+    // pantau status mengetik lawan chat
+    db.ref('typing/'+code+'/'+theirRole).on('value', s => {
+      theirTyping[i] = s.val()===true;
+      if(i===active) updateTy();
+    });
+
     if(isKey){
       const b = document.createElement('button');
       b.className = 'tab'+(i===0?' on':''); b.textContent = label(i);
@@ -223,18 +258,20 @@ if(!codes.length){
 
   function showBadge(i){ badge[i].textContent = count[i]; badge[i].style.display='inline'; }
   function select(i){
+    stopTyping();
     active = i; count[i]=0; badge[i].style.display='none';
     lists.forEach((l,j) => l.classList.toggle('on', j===i));
     tabs.forEach((b,j) => b.classList.toggle('on', j===i));
     lists[i].scrollTop = 1e9;
     markRead(i);
+    updateTy();
   }
 
   const push = o => db.ref('rooms/'+codes[active]).push(
     Object.assign({r:myRole, ts:firebase.database.ServerValue.TIMESTAMP}, o));
   const send = () => {
     const t = $('t').value.trim(); if(!t) return;
-    push({t:t}); $('t').value = '';
+    push({t:t}); stopTyping(); $('t').value = '';
   };
   $('s').onclick = send;
   $('t').onkeydown = e => { if(e.key==='Enter') send(); };
