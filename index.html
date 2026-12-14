@@ -67,6 +67,7 @@ header{padding:10px 12px;background:#1b1b1b;display:flex;gap:8px;align-items:cen
 firebase.initializeApp({databaseURL:"https://elsewhere-ca935-default-rtdb.asia-southeast1.firebasedatabase.app"});
 const db = firebase.database();
 const TS = firebase.database.ServerValue.TIMESTAMP;
+const ROOMS = 'rooms';
 const $ = id => document.getElementById(id);
 const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => (x%36).toString(36)).join('');
 const params = new URLSearchParams(location.search);
@@ -161,7 +162,7 @@ if(!codes.length && !params.has('new') && savedLink){
   // ---- Tanda dibaca ----
   const readTs = [];
   function setCk(m){
-    const ok = (readTs[m.i]||0) >= (m.ts||0) && m.ts;
+    const ok = m.rd || ((readTs[m.i]||0) >= (m.ts||0) && m.ts);
     m.ck.textContent = ok ? ' ✓✓' : ' ✓';
     m.ck.className = ok ? 'rd' : '';
   }
@@ -207,7 +208,7 @@ if(!codes.length && !params.has('new') && savedLink){
     const tm = document.createElement('span'); tm.textContent = fmt(v.ts);
     const ck = document.createElement('span');
     st.append(tm,ck); d.appendChild(st);
-    const m = {el:d, tm, ck, ts:v.ts, i};
+    const m = {el:d, tm, ck, ts:v.ts, i, rd:!!v.rd};
     store[i][key] = m;
     if(mine) setCk(m); else ck.textContent = '';
     lists[i].appendChild(d);
@@ -229,9 +230,10 @@ if(!codes.length && !params.has('new') && savedLink){
     l.className = 'list' + (i===0?' on':'');
     $('lists').appendChild(l); lists[i] = l;
 
-    const ref = db.ref('msgs/'+c).limitToLast(200);
+    const ref = db.ref(ROOMS+'/'+c).limitToLast(200);
     ref.on('child_added', s => {
-      const v = s.val(); if(!v) return;
+      const v = s.val();
+      if(!v || typeof v!=='object' || !v.r) return;
       const mine = addMsg(i,s.key,v);
       if(ready[i] && !mine){
         if(i===active && document.visibilityState==='visible'){ markRead(i); }
@@ -265,8 +267,8 @@ if(!codes.length && !params.has('new') && savedLink){
 
   // ---- Kirim ----
   function send(obj){
-    obj.r = myRole; obj.n = myName; obj.ts = TS;
-    db.ref('msgs/'+codes[active]).push(obj);
+    obj.r = myRole; obj.ts = TS;
+    db.ref(ROOMS+'/'+codes[active]).push(obj);
   }
   function sendText(){
     const v = $('t').value.trim();
@@ -292,7 +294,7 @@ if(!codes.length && !params.has('new') && savedLink){
     $('del').style.display = '';
     $('del').onclick = () => {
       if(!confirm('Hapus semua chat dengan '+label(active)+'?')) return;
-      db.ref('msgs/'+codes[active]).remove();
+      db.ref(ROOMS+'/'+codes[active]).remove();
       db.ref('read/'+codes[active]).remove();
     };
   }
