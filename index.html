@@ -186,6 +186,7 @@ if(!codes.length && !params.has('new') && savedLink){
     return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   };
   function addMsg(i,key,v){
+    if(v.i && !v.img) v.img = v.i;
     const mine = v.r===myRole;
     const d = document.createElement('div');
     d.className = 'm'+(mine?' me':'');
@@ -284,7 +285,7 @@ if(!codes.length && !params.has('new') && savedLink){
   $('pf').onchange = async () => {
     const f = $('pf').files[0]; $('pf').value = '';
     if(!f) return;
-    try{ send({img: await shrink(f,900,0.6)}); }
+    try{ send({i: await shrink(f,900,0.6)}); }
     catch(e){ alert('Gagal memuat foto'); }
   };
   $('ov').onclick = () => { $('ov').style.display='none'; };
