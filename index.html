@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0095DA">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cht">
+<link rel="apple-touch-icon" href="IMG_7331.png">
 <title>Chat</title>
 <style>
 *{box-sizing:border-box}
@@ -66,6 +72,14 @@ const params = new URLSearchParams(location.search);
 const codes = (params.get('r')||'').split('.').map(c=>c.replace(/[^a-z0-9]/gi,'')).filter(Boolean);
 const base = location.origin + location.pathname;
 
+// ====== PWA ======
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+let savedLink = null;
+try{ savedLink = localStorage.getItem('last'); }catch(e){}
+// =================
+
 // ====== NAMA (ubah di sini) ======
 const KEY = 'sky';
 const NAMES = ['moon','Rain','Dusk'];
@@ -84,7 +98,9 @@ const shrink = (file,max,q) => new Promise((res,rej) => {
   img.onerror = rej; img.src = u;
 });
 
-if(!codes.length){
+if(!codes.length && !params.has('new') && savedLink){
+  location.replace(savedLink);
+}else if(!codes.length){
   $('gen').style.display='flex';
   $('mk').onclick = () => {
     const n = Math.min(26, Math.max(1, parseInt($('n').value)||1));
@@ -105,6 +121,7 @@ if(!codes.length){
     $('out').appendChild(w);
   };
 }else{
+  try{ localStorage.setItem('last', location.href); }catch(e){}
   $('chat').style.display='flex';
   const isKey = codes.length>1 || params.get('k')==='1';
   const myRole = isKey ? 'k' : 'o';
@@ -140,145 +157,4 @@ if(!codes.length){
     typTimer = setTimeout(stopTyping, 2000);
   });
 
-  // ---- Tanda dibaca ----
-  function markRead(i){
-    if(document.visibilityState!=='visible' || i!==active) return;
-    const s = store[i];
-    Object.keys(s).forEach(k => {
-      if(s[k].d.r!==myRole && !s[k].d.rd){
-        s[k].d.rd = true;
-        db.ref('rooms/'+codes[i]+'/'+k+'/rd').set(true).catch(() => { s[k].d.rd = false; });
-      }
-    });
-  }
-  const setSt = (st,rd) => {
-    st.textContent = ' ' + (rd ? '✓✓' : '✓');
-    st.className = rd ? 'rd' : '';
-  };
-  const fmtT = ts => new Date(ts||Date.now())
-    .toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',hour12:false})
-    .replace('.',':');
-  document.addEventListener('visibilitychange', () => markRead(active));
-  window.addEventListener('focus', () => markRead(active));
-
-  // ---- Latar (disimpan di HP masing-masing) ----
-  const applyBg = () => {
-    let b = null;
-    try{ b = JSON.parse(localStorage.getItem('bg')||'null'); }catch(e){}
-    $('lists').style.background = !b ? '' : (b.i ? 'url('+b.i+') center/cover' : b.c);
-  };
-  const saveBg = b => {
-    try{ b ? localStorage.setItem('bg',JSON.stringify(b)) : localStorage.removeItem('bg'); }
-    catch(e){ alert('Gagal menyimpan latar'); }
-    applyBg();
-  };
-  ['#111111','#0b1d3a','#1a0b2e','#0d2a1f','#2b1212','#2a2a2a'].forEach(c => {
-    const b = document.createElement('button'); b.className='sw'; b.style.background=c;
-    b.onclick = () => saveBg({c:c}); $('pn').appendChild(b);
-  });
-  const fb = document.createElement('button'); fb.textContent='Foto latar'; fb.style.padding='8px 14px';
-  fb.onclick = () => $('bf').click(); $('pn').appendChild(fb);
-  const rb = document.createElement('button'); rb.textContent='Reset'; rb.className='ic';
-  rb.onclick = () => saveBg(null); $('pn').appendChild(rb);
-  $('bgb').onclick = () => { $('pn').style.display = $('pn').style.display==='flex' ? 'none' : 'flex'; };
-  $('bf').onchange = async e => {
-    const f = e.target.files[0]; e.target.value=''; if(!f) return;
-    try{ saveBg({i: await shrink(f,1000,0.6)}); }catch(err){ alert('Foto tidak bisa dibaca'); }
-  };
-  applyBg();
-
-  // ---- Ruangan ----
-  codes.forEach((code,i) => {
-    const l = document.createElement('div'); l.className='list'+(i===0?' on':'');
-    $('lists').appendChild(l); lists.push(l);
-    count[i]=0; ready[i]=false; store[i]={};
-    const q = db.ref('rooms/'+code).limitToLast(50);
-    q.on('child_added', s => {
-      const d = s.val(), el = document.createElement('div');
-      el.className = 'm' + (d.r===myRole ? ' me' : '');
-      const nm = document.createElement('b');
-      nm.textContent = d.r==='k' ? KEY : (isKey ? label(i) : myName);
-      el.appendChild(nm);
-      if(d.t){ const sp = document.createElement('span'); sp.textContent = d.t; el.appendChild(sp); }
-      if(typeof d.i==='string' && d.i.indexOf('data:image/jpeg')===0){
-        const im = document.createElement('img'); im.src = d.i;
-        im.onload = () => { l.scrollTop = 1e9; };
-        im.onclick = () => { $('ovi').src = d.i; $('ov').style.display='flex'; };
-        el.appendChild(im);
-      }
-      const ft = document.createElement('span'); ft.className = 'st';
-      ft.appendChild(document.createTextNode(fmtT(d.ts)));
-      let st = null;
-      if(d.r===myRole){
-        st = document.createElement('span'); setSt(st,!!d.rd);
-        ft.appendChild(st);
-      }
-      el.appendChild(ft);
-      store[i][s.key] = {d:d, el:el, st:st};
-      l.appendChild(el); l.scrollTop = 1e9;
-      if(ready[i] && i!==active && d.r!==myRole){ count[i]++; showBadge(i); }
-      markRead(i);
-    });
-    q.on('child_changed', s => {
-      const m = store[i][s.key]; if(!m) return;
-      const d = s.val(); m.d.rd = !!d.rd;
-      if(m.st) setSt(m.st,!!d.rd);
-    });
-    q.on('child_removed', s => {
-      const m = store[i][s.key];
-      if(m){ m.el.remove(); delete store[i][s.key]; }
-    });
-    q.once('value').then(() => { ready[i]=true; });
-
-    // pantau status mengetik lawan chat
-    db.ref('typing/'+code+'/'+theirRole).on('value', s => {
-      theirTyping[i] = s.val()===true;
-      if(i===active) updateTy();
-    });
-
-    if(isKey){
-      const b = document.createElement('button');
-      b.className = 'tab'+(i===0?' on':''); b.textContent = label(i);
-      const bd = document.createElement('i'); bd.style.display='none'; b.appendChild(bd);
-      b.onclick = () => select(i);
-      $('tabs').appendChild(b); tabs.push(b); badge.push(bd);
-    }
-  });
-  if(!isKey){ const h=document.createElement('span'); h.textContent='Chat'; $('tabs').appendChild(h); }
-  $('ov').onclick = () => { $('ov').style.display='none'; };
-
-  // ---- Hapus chat (hanya Kunci) ----
-  if(isKey){
-    $('del').style.display = '';
-    $('del').onclick = () => {
-      if(!confirm('Hapus SEMUA chat dengan '+label(active)+'?\nTidak bisa dikembalikan, dan hilang juga di HP '+label(active)+'.')) return;
-      db.ref('rooms/'+codes[active]).remove().catch(() => alert('Gagal menghapus chat'));
-    };
-  }
-
-  function showBadge(i){ badge[i].textContent = count[i]; badge[i].style.display='inline'; }
-  function select(i){
-    stopTyping();
-    active = i; count[i]=0; badge[i].style.display='none';
-    lists.forEach((l,j) => l.classList.toggle('on', j===i));
-    tabs.forEach((b,j) => b.classList.toggle('on', j===i));
-    lists[i].scrollTop = 1e9;
-    markRead(i);
-    updateTy();
-  }
-
-  const push = o => db.ref('rooms/'+codes[active]).push(
-    Object.assign({r:myRole, ts:firebase.database.ServerValue.TIMESTAMP}, o));
-  const send = () => {
-    const t = $('t').value.trim(); if(!t) return;
-    push({t:t}); stopTyping(); $('t').value = '';
-  };
-  $('s').onclick = send;
-  $('t').onkeydown = e => { if(e.key==='Enter') send(); };
-  $('pb').onclick = () => $('pf').click();
-  $('pf').onchange = async e => {
-    const f = e.target.files[0]; e.target.value=''; if(!f) return;
-    try{ push({i: await shrink(f,900,0.6)}); }catch(err){ alert('Foto gagal dikirim'); }
-  };
-}
-</script></body></html>
+  // ---- Tanda dib
