@@ -21,7 +21,7 @@ header{padding:10px 12px;background:#1b1b1b;display:flex;gap:8px;align-items:cen
 .tab.on{background:#0095DA}
 .tab i{position:absolute;top:-4px;right:-4px;background:#e53935;color:#fff;border-radius:10px;font-size:12px;font-style:normal;padding:1px 6px}
 .ic{background:#2a2a2a;padding:10px 14px}
-.list{flex:1;overflow-y:auto;padding:12px;flex-direction:column;gap:8px;display:none}
+.list{flex:1;overflow-y:auto;padding:12px;flex-direction:column;gap:8px;display:none;background-size:cover;background-position:center}
 .list.on{display:flex}
 .m{max-width:80%;padding:8px 12px;border-radius:14px;background:#2a2a2a;word-wrap:break-word}
 .m b{display:block;font-size:12px;opacity:.7}
@@ -66,6 +66,7 @@ header{padding:10px 12px;background:#1b1b1b;display:flex;gap:8px;align-items:cen
 <script>
 firebase.initializeApp({databaseURL:"https://elsewhere-ca935-default-rtdb.asia-southeast1.firebasedatabase.app"});
 const db = firebase.database();
+const TS = firebase.database.ServerValue.TIMESTAMP;
 const $ = id => document.getElementById(id);
 const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => (x%36).toString(36)).join('');
 const params = new URLSearchParams(location.search);
@@ -157,4 +158,180 @@ if(!codes.length && !params.has('new') && savedLink){
     typTimer = setTimeout(stopTyping, 2000);
   });
 
-  // ---- Tanda dib
+  // ---- Tanda dibaca ----
+  const readTs = [];
+  function setCk(m){
+    const ok = (readTs[m.i]||0) >= (m.ts||0) && m.ts;
+    m.ck.textContent = ok ? ' ✓✓' : ' ✓';
+    m.ck.className = ok ? 'rd' : '';
+  }
+  function markRead(i){
+    if(i===active && document.visibilityState==='visible'){
+      db.ref('read/'+codes[i]+'/'+myRole).set(TS);
+    }
+  }
+  document.addEventListener('visibilitychange', () => markRead(active));
+
+  // ---- Badge ----
+  function updBadge(i){
+    badge[i].textContent = count[i] || '';
+    badge[i].style.display = count[i] ? 'block' : 'none';
+  }
+
+  // ---- Pesan ----
+  const fmt = ts => {
+    if(!ts) return '';
+    const d = new Date(ts);
+    return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  };
+  function addMsg(i,key,v){
+    const mine = v.r===myRole;
+    const d = document.createElement('div');
+    d.className = 'm'+(mine?' me':'');
+    if(!mine){
+      const b = document.createElement('b');
+      b.textContent = isKey ? label(i) : KEY;
+      d.appendChild(b);
+    }
+    if(v.t){
+      const s = document.createElement('span');
+      s.textContent = v.t; d.appendChild(s);
+    }
+    if(v.img){
+      const im = new Image(); im.src = v.img;
+      im.onload = () => { lists[i].scrollTop = lists[i].scrollHeight; };
+      im.onclick = () => { $('ovi').src = v.img; $('ov').style.display='flex'; };
+      d.appendChild(im);
+    }
+    const st = document.createElement('span'); st.className = 'st';
+    const tm = document.createElement('span'); tm.textContent = fmt(v.ts);
+    const ck = document.createElement('span');
+    st.append(tm,ck); d.appendChild(st);
+    const m = {el:d, tm, ck, ts:v.ts, i};
+    store[i][key] = m;
+    if(mine) setCk(m); else ck.textContent = '';
+    lists[i].appendChild(d);
+    lists[i].scrollTop = lists[i].scrollHeight;
+    return mine;
+  }
+
+  codes.forEach((c,i) => {
+    store[i] = {}; count[i] = 0; ready[i] = false; readTs[i] = 0;
+    const tab = document.createElement('button');
+    tab.className = 'tab' + (i===0?' on':'');
+    tab.textContent = isKey ? label(i) : 'Chat';
+    const bd = document.createElement('i'); bd.style.display='none';
+    tab.appendChild(bd); badge[i] = bd; tabs[i] = tab;
+    tab.onclick = () => setActive(i);
+    $('tabs').appendChild(tab);
+
+    const l = document.createElement('div');
+    l.className = 'list' + (i===0?' on':'');
+    $('lists').appendChild(l); lists[i] = l;
+
+    const ref = db.ref('msgs/'+c).limitToLast(200);
+    ref.on('child_added', s => {
+      const v = s.val(); if(!v) return;
+      const mine = addMsg(i,s.key,v);
+      if(ready[i] && !mine){
+        if(i===active && document.visibilityState==='visible'){ markRead(i); }
+        else{ count[i]++; updBadge(i); }
+      }
+    });
+    ref.on('child_removed', s => {
+      const m = store[i][s.key];
+      if(m){ m.el.remove(); delete store[i][s.key]; }
+    });
+    ref.once('value', () => { ready[i] = true; markRead(i); });
+
+    db.ref('typing/'+c+'/'+theirRole).on('value', s => {
+      theirTyping[i] = !!s.val(); updateTy();
+    });
+    db.ref('read/'+c+'/'+theirRole).on('value', s => {
+      readTs[i] = s.val() || 0;
+      Object.values(store[i]).forEach(m => { if(m.el.classList.contains('me')) setCk(m); });
+    });
+  });
+
+  function setActive(i){
+    stopTyping();
+    active = i;
+    lists.forEach((l,j) => l.classList.toggle('on', j===i));
+    tabs.forEach((t,j) => t.classList.toggle('on', j===i));
+    count[i] = 0; updBadge(i);
+    updateTy(); markRead(i);
+    lists[i].scrollTop = lists[i].scrollHeight;
+  }
+
+  // ---- Kirim ----
+  function send(obj){
+    obj.r = myRole; obj.n = myName; obj.ts = TS;
+    db.ref('msgs/'+codes[active]).push(obj);
+  }
+  function sendText(){
+    const v = $('t').value.trim();
+    if(!v) return;
+    $('t').value = ''; stopTyping();
+    send({t:v});
+  }
+  $('s').onclick = sendText;
+  $('t').addEventListener('keydown', e => { if(e.key==='Enter'){ e.preventDefault(); sendText(); } });
+
+  // ---- Foto ----
+  $('pb').onclick = () => $('pf').click();
+  $('pf').onchange = async () => {
+    const f = $('pf').files[0]; $('pf').value = '';
+    if(!f) return;
+    try{ send({img: await shrink(f,900,0.6)}); }
+    catch(e){ alert('Gagal memuat foto'); }
+  };
+  $('ov').onclick = () => { $('ov').style.display='none'; };
+
+  // ---- Hapus chat (hanya KAMU) ----
+  if(isKey){
+    $('del').style.display = '';
+    $('del').onclick = () => {
+      if(!confirm('Hapus semua chat dengan '+label(active)+'?')) return;
+      db.ref('msgs/'+codes[active]).remove();
+      db.ref('read/'+codes[active]).remove();
+    };
+  }
+
+  // ---- Latar ----
+  function applyBg(v){
+    lists.forEach(l => {
+      l.style.background = '';
+      if(!v) return;
+      if(v.startsWith('data:')) l.style.backgroundImage = 'url('+v+')';
+      else l.style.backgroundColor = v;
+    });
+  }
+  function saveBg(v){
+    try{ if(v) localStorage.setItem('bg',v); else localStorage.removeItem('bg'); }catch(e){ alert('Gagal menyimpan latar'); }
+    applyBg(v);
+  }
+  try{ applyBg(localStorage.getItem('bg')); }catch(e){}
+
+  ['#111111','#0b1d2e','#1e1233','#14281c','#2e1414'].forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'sw'; b.style.background = c;
+    b.onclick = () => saveBg(c);
+    $('pn').appendChild(b);
+  });
+  const fb = document.createElement('button'); fb.textContent = 'Foto';
+  fb.onclick = () => $('bf').click();
+  const rb = document.createElement('button'); rb.className = 'ic'; rb.textContent = 'Reset';
+  rb.onclick = () => saveBg(null);
+  $('pn').append(fb,rb);
+  $('bgb').onclick = () => {
+    $('pn').style.display = $('pn').style.display==='flex' ? 'none' : 'flex';
+  };
+  $('bf').onchange = async () => {
+    const f = $('bf').files[0]; $('bf').value = '';
+    if(!f) return;
+    try{ saveBg(await shrink(f,1000,0.6)); }
+    catch(e){ alert('Gagal memuat foto'); }
+  };
+}
+</script>
+</body></html>
